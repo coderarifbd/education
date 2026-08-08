@@ -1,0 +1,266 @@
+// MedhaKunj Job Preparation Platform - Prisma Database Schema
+// Database Engine: PostgreSQL 16+
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  STUDENT
+  MODERATOR
+  CONTENT_CREATOR
+  ADMIN
+  SUB_ADMIN
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum ExamCategory {
+  BCS
+  BANK
+  PRIMARY
+  NTRCA
+  CORPORATE
+  GENERAL
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  BKASH
+  NAGAD
+  ROCKET
+  CARD_SSLCOMMERZ
+}
+
+model User {
+  id               String            @id @default(uuid())
+  fullName         String
+  email            String            @unique
+  phone            String?           @unique
+  passwordHash     String
+  role             Role              @default(STUDENT)
+  isVerified       Boolean           @default(false)
+  avatarUrl        String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  // Auth & Sessions
+  deviceSessions   DeviceSession[]
+  refreshTokens    RefreshToken[]
+
+  // Exam Activity
+  examSessions     UserExamSession[]
+  bookmarks        Bookmark[]
+  mistakeBacklogs  MistakeBacklog[]
+  weaknessStats    UserWeaknessStat[]
+
+  // Monetization
+  subscriptions    Subscription[]
+  payments         Payment[]
+  auditLogs        AuditLog[]
+
+  @@map("users")
+}
+
+model DeviceSession {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId     String
+  deviceIp     String
+  userAgent    String
+  isActive     Boolean  @default(true)
+  lastActiveAt DateTime @default(now())
+
+  @@unique([userId, deviceId])
+  @@map("device_sessions")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  isRevoked Boolean  @default(false)
+  expiresAt DateTime
+
+  @@map("refresh_tokens")
+}
+
+model Subject {
+  id        String    @id @default(uuid())
+  nameBn    String
+  nameEn    String
+  code      String    @unique
+  chapters  Chapter[]
+  questions Question[]
+
+  @@map("subjects")
+}
+
+model Chapter {
+  id        String    @id @default(uuid())
+  subjectId String
+  subject   Subject   @relation(fields: [subjectId], references: [id])
+  nameBn    String
+  nameEn    String
+  questions Question[]
+
+  @@map("chapters")
+}
+
+model Question {
+  id               String         @id @default(uuid())
+  subjectId        String
+  subject          Subject        @relation(fields: [subjectId], references: [id])
+  chapterId        String?
+  chapter          Chapter?       @relation(fields: [chapterId], references: [id])
+  questionBn       String
+  questionEn       String
+  optionsBn        String[]
+  optionsEn        String[]
+  correctOption    Int
+  explanationBn    String
+  explanationEn    String
+  shortcutTrickBn  String?
+  referenceBook    String?
+  difficulty       Difficulty     @default(MEDIUM)
+  examCategory     ExamCategory   @default(BCS)
+  yearTag          String?
+  createdAt        DateTime       @default(now())
+
+  bookmarks        Bookmark[]
+  mistakeBacklogs  MistakeBacklog[]
+  sessionAnswers   SessionAnswer[]
+
+  @@map("questions")
+}
+
+model Bookmark {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questionId String
+  question  Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  folderName String  @default("General")
+  noteText   String?
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, questionId])
+  @@map("bookmarks")
+}
+
+model MistakeBacklog {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questionId  String
+  question    Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  errorCount  Int      @default(1)
+  isMastered  Boolean  @default(false)
+  lastTriedAt DateTime @default(now())
+
+  @@unique([userId, questionId])
+  @@map("mistake_backlogs")
+}
+
+model UserExamSession {
+  id             String          @id @default(uuid())
+  userId         String
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  examTitle      String
+  startTime      DateTime        @default(now())
+  endTime        DateTime?
+  durationMin    Int
+  negativeMark   Float           @default(0.50)
+  totalMarks     Float
+  scoreObtained  Float           @default(0.0)
+  correctCount   Int             @default(0)
+  wrongCount     Int             @default(0)
+  skippedCount   Int             @default(0)
+  percentile     Float           @default(0.0)
+  rankPosition   Int             @default(0)
+  isSubmitted    Boolean         @default(false)
+
+  answers        SessionAnswer[]
+
+  @@map("user_exam_sessions")
+}
+
+model SessionAnswer {
+  id             String          @id @default(uuid())
+  sessionId      String
+  examSession    UserExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionId     String
+  question       Question        @relation(fields: [questionId], references: [id])
+  selectedOption Int?
+  isCorrect      Boolean         @default(false)
+  timeSpentSec   Int             @default(0)
+
+  @@map("session_answers")
+}
+
+model UserWeaknessStat {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjectCode  String
+  chapterName  String
+  errorRate    Float
+  avgTimeSec   Float
+  updatedAt    DateTime @default(now())
+
+  @@map("user_weakness_stats")
+}
+
+model Subscription {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planName   String
+  startDate  DateTime @default(now())
+  endDate    DateTime
+  isActive   Boolean  @default(true)
+
+  @@map("subscriptions")
+}
+
+model Payment {
+  id            String        @id @default(uuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id])
+  amountBDT     Float
+  paymentMethod PaymentMethod
+  trxId         String        @unique
+  status        PaymentStatus @default(PENDING)
+  createdAt     DateTime      @default(now())
+
+  @@map("payments")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  action     String
+  ipAddress  String
+  details    String
+  timestamp  DateTime @default(now())
+
+  @@map("audit_logs")
+}
